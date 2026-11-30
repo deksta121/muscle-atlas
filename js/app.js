@@ -18,8 +18,59 @@
     bindAnatomyMapEvents();
     bindViewTabs();
     bindSearch();
+    bindRotationControls();
     bindModals();
     selectMuscle('chest', false);
+  }
+
+  function bindRotationControls() {
+    const grid = document.getElementById('exercisesGrid');
+    if (!grid) return;
+
+    const strip = document.createElement('div');
+    strip.className = 'rotate-controls';
+    strip.innerHTML = `
+      <span class="rc-label">Вращать биомеханику:</span>
+      <button class="rc-btn active" data-yaw="0">Профиль</button>
+      <button class="rc-btn" data-yaw="45">Под 45°</button>
+      <button class="rc-btn" data-yaw="180">Другая сторона</button>
+      <button class="rc-btn" data-yaw="315">Под −45°</button>
+      <span class="rc-sep"></span>
+      <span class="rc-angle" id="rotateAngle">0°</span>
+      <span class="rc-hint">Подсказка: тяните мышью по рисунку, чтобы покрутить его в любую сторону</span>
+    `;
+    grid.parentNode.insertBefore(strip, grid);
+
+    const viewLabels = {
+      0: 'боковой профиль',
+      45: 'под углом 45°',
+      180: 'профиль с другой стороны',
+      315: 'под углом −45°'
+    };
+    const angleLabel = document.getElementById('rotateAngle');
+
+    strip.querySelectorAll('.rc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const deg = Number(btn.dataset.yaw);
+        window.VideoAnimator.orbitAllTo(deg);
+        strip.querySelectorAll('.rc-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.yaw === btn.dataset.yaw);
+        });
+        angleLabel.textContent = `${deg}° — ${viewLabels[deg]}`;
+      });
+    });
+
+    // Подпись текущего угла при свободном перетаскивании мышью
+    setInterval(() => {
+      let shown = false;
+      window.VideoAnimator.forEachPlayer(p => {
+        if (!shown && typeof p.getYaw === 'function') {
+          const d = Math.round(((p.getYaw() % 360) + 360) % 360);
+          angleLabel.textContent = `${d}°`;
+          shown = true;
+        }
+      });
+    }, 200);
   }
 
   function renderQuickMuscleChips() {

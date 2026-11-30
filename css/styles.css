@@ -747,3 +747,85 @@ html, body {
   text-align: center;
   color: var(--text-muted);
 }
+
+/* Панель управления вращением биомеханики (осмотреть упражнение со всех сторон) */
+.rotate-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin: 0 0 16px 0;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.rc-label {
+  font-weight: 700;
+  color: var(--text-main);
+  font-size: 0.85rem;
+}
+
+.rc-btn {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.rc-btn:hover {
+  border-color: var(--border-highlight);
+}
+
+.rc-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+
+.rc-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 6px;
+}
+
+.rc-angle {
+  font-weight: 800;
+  color: var(--accent-cyan);
+  min-width: 150px;
+  text-align: center;
+}
+
+.rc-hint {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  margin-left: 10px;
+  flex-shrink: 0;
+}
+
+.video-stage canvas {
+  cursor: grab;
+}
+
+@media (max-width: 700px) {
+  .rotate-controls {
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 0.78rem;
+  }
+  .rc-hint {
+    display: none;
+  }
+  .rc-angle {
+    min-width: 110px;
+  }
+}

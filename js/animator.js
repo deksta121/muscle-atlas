@@ -1,4 +1,5 @@
 // Встроенный биомеханический видеоплеер (Canvas 60 FPS, работает офлайн и без VPN)
+// Добавлено: орбитальный поворот фигуры — можно покрутить упражнение и рассмотреть со всех сторон.
 (function () {
   const players = new Map();
 
@@ -778,10 +779,36 @@
       phaseEl.textContent = lbl;
     }
 
+    // Плавное движение угла обзора (орбита вокруг фигуры)
+    player.yaw = lerp(player.yaw, player.targetYaw, 0.18);
+    const rad = (player.yaw * Math.PI) / 180;
+    const sx = Math.cos(rad); // горизонтальное сжатие имитирует поворот фигуры в 3D вокруг вертикальной оси
+
     ctx.clearRect(0, 0, 400, 240);
+
+    // Тень на полу под фигурой — сужается и затихает при повороте «на край»
+    ctx.save();
+    const shadowW = 150 * Math.abs(sx);
+    const shadowA = 0.4 * Math.abs(sx);
+    if (shadowA > 0.02) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${shadowA})`;
+      ctx.beginPath();
+      ctx.ellipse(200, pose.floorY + 6, shadowW, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Камера орбитирует вокруг центра сцены (200, 120):
+    // масштаб по X = cos(yaw) даёт эффект поворота фигуры в 3D —
+    // упражнение можно рассмотреть спереди, сзади и под любым углом.
+    ctx.save();
+    ctx.translate(200, 120);
+    ctx.scale(sx, 1);
+    ctx.translate(-200, -120);
 
     if (pose.mode === 'front_standing') {
       renderFrontStanding(ctx, pose, t, targetHighlight);
+      ctx.restore();
       return;
     }
 
@@ -862,7 +889,9 @@
     // Снаряд
     drawEquipment(ctx, pose.equip, pts, pose.prop);
 
-    // Вектор целевого усилия
+    ctx.restore(); // закрыть камеру орбиты
+
+    // Вектор целевого усилия (текст вне камеры — не искажается поворотом)
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.font = '600 10px Inter, sans-serif';
@@ -884,6 +913,16 @@
     clearAll() {
       players.clear();
     },
+    forEachPlayer(fn) {
+      let i = 0;
+      players.forEach(p => fn(p, i++));
+    },
+    orbitAllTo(deg) {
+      players.forEach(p => {
+        p.targetYaw = deg;
+        p.yaw = deg;
+      });
+    },
     mount(canvas, animType, targetHighlight, phaseEl) {
       canvas.width = 400;
       canvas.height = 240;
@@ -899,13 +938,44 @@
         playing: true,
         speed: 1.0,
         elapsed: Math.random() * 1.2,
-        lastMs: performance.now()
+        lastMs: performance.now(),
+        yaw: 0,
+        targetYaw: 0,
+        dragging: false,
+        startX: 0,
+        startYaw: 0
       };
       players.set(id, player);
       if (!rafRunning) {
         rafRunning = true;
         requestAnimationFrame(tick);
       }
+
+      // Оверлеи над канвасом имеют pointer-events: none, поэтому события мыши доходят до канваса.
+      // Тянуть мышью по рисунку — orbit-вращение этой фигуры.
+      canvas.style.cursor = 'grab';
+      canvas.style.touchAction = 'none';
+      const onPointerDown = e => {
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
+        player.dragging = true;
+        player.startX = e.clientX;
+        player.startYaw = player.targetYaw;
+        canvas.style.cursor = 'grabbing';
+      };
+      const onPointerMove = ev => {
+        if (!player.dragging) return;
+        const dx = ev.clientX - player.startX;
+        player.targetYaw = player.startYaw + dx * 0.5;
+      };
+      const onPointerUp = () => {
+        player.dragging = false;
+        canvas.style.cursor = 'grab';
+      };
+      canvas.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+
       return {
         togglePlay() {
           player.playing = !player.playing;
@@ -915,6 +985,14 @@
         toggleSpeed() {
           player.speed = player.speed === 1.0 ? 0.45 : 1.0;
           return player.speed;
+        },
+        orbitTo(deg) {
+          player.targetYaw = deg;
+          player.yaw = deg;
+          return player.yaw;
+        },
+        getYaw() {
+          return player.yaw;
         }
       };
     }
