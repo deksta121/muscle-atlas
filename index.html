@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MuscleAtlas Pro — Интерактивный видео-атлас прокачки мышц</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Шапка сайта -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">M</div>
+        <div>
+          <div class="brand-title">Muscle<span>Atlas</span> Pro</div>
+          <div class="brand-sub">Нажми на мышцу → смотри биомеханику, технику и видео по снарядам</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input id="searchInput" type="text" placeholder="Поиск упражнения (жим, гиря...)" />
+        </div>
+        <button id="openDeployModal" class="btn-deploy">🚀 Выложить на свой GitHub Pages</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основной экран -->
+  <main class="main-layout">
+    <!-- Левая панель: интерактивная анатомическая карта -->
+    <aside class="anatomy-panel">
+      <div class="panel-top">
+        <div class="view-tabs">
+          <button class="view-tab active" data-view="front">Спереди</button>
+          <button class="view-tab" data-view="back">Сзади</button>
+        </div>
+        <div id="hoverIndicator" class="hover-indicator">Выбрано: Грудные мышцы</div>
+      </div>
+
+      <div class="body-stage">
+        <!-- КАРТА ТЕЛА СПЕРЕДИ -->
+        <svg id="svgFront" class="body-svg" viewBox="0 0 280 540" xmlns="http://www.w3.org/2000/svg" aria-label="Анатомия спереди">
+          <!-- Голова и шея -->
+          <ellipse class="body-silhouette" cx="140" cy="40" rx="22" ry="27" />
+          <path class="body-silhouette" d="M128,64 L152,64 L156,82 L124,82 Z" />
+
+          <!-- Трапеции (спереди клик ведёт на Спину/Трапеции) -->
+          <path class="muscle-zone" data-muscle="back" d="M124,74 L98,88 L122,92 Z" />
+          <path class="muscle-zone" data-muscle="back" d="M156,74 L182,88 L158,92 Z" />
+
+          <!-- Плечи (Дельты) -->
+          <path class="muscle-zone" data-muscle="shoulders" d="M98,88 C78,92 70,108 72,130 C80,132 90,126 98,114 Z" />
+          <path class="muscle-zone" data-muscle="shoulders" d="M182,88 C202,92 210,108 208,130 C200,132 190,126 182,114 Z" />
+
+          <!-- Грудные мышцы -->
+          <path class="muscle-zone" data-muscle="chest" d="M98,90 L138,92 L138,140 C118,144 100,138 96,118 Z" />
+          <path class="muscle-zone" data-muscle="chest" d="M182,90 L142,92 L142,140 C162,144 180,138 184,118 Z" />
+
+          <!-- Бицепс -->
+          <path class="muscle-zone" data-muscle="biceps" d="M72,132 C66,152 66,172 72,184 L88,182 C92,168 94,146 95,124 Z" />
+          <path class="muscle-zone" data-muscle="biceps" d="M208,132 C214,152 214,172 208,184 L192,182 C188,168 186,146 185,124 Z" />
+
+          <!-- Предплечья + кисти -->
+          <path class="muscle-zone" data-muscle="forearms" d="M70,186 C60,206 54,232 52,254 L66,256 C74,236 82,210 88,184 Z" />
+          <path class="muscle-zone" data-muscle="forearms" d="M210,186 C220,206 226,232 228,254 L214,256 C206,236 198,210 192,184 Z" />
+          <ellipse class="body-silhouette" cx="56" cy="268" rx="9" ry="14" />
+          <ellipse class="body-silhouette" cx="224" cy="268" rx="9" ry="14" />
+
+          <!-- Широчайшие крылья спереди -->
+          <path class="muscle-zone" data-muscle="back" d="M96,124 L106,142 L104,182 L94,162 Z" />
+          <path class="muscle-zone" data-muscle="back" d="M184,124 L174,142 L176,182 L186,162 Z" />
+
+          <!-- Пресс и косые мышцы -->
+          <path class="muscle-zone" data-muscle="abs" d="M108,142 L172,142 L168,236 L140,252 L112,236 Z" />
+          <!-- Рельеф кубиков поверх пресса (pointer-events none) -->
+          <g stroke="#121620" stroke-width="2" fill="none" pointer-events="none">
+            <line x1="140" y1="144" x2="140" y2="244" />
+            <line x1="116" y1="166" x2="164" y2="166" />
+            <line x1="115" y1="190" x2="165" y2="190" />
+            <line x1="116" y1="214" x2="164" y2="214" />
+          </g>
+
+          <!-- Квадрицепсы (передняя поверхность бедра) -->
+          <path class="muscle-zone" data-muscle="quads" d="M106,240 L137,254 L134,368 C118,372 104,366 98,348 C94,310 96,270 106,240 Z" />
+          <path class="muscle-zone" data-muscle="quads" d="M174,240 L143,254 L146,368 C162,372 176,366 182,348 C186,310 184,270 174,240 Z" />
+
+          <!-- Колени -->
+          <ellipse class="body-silhouette" cx="118" cy="382" rx="15" ry="12" />
+          <ellipse class="body-silhouette" cx="162" cy="382" rx="15" ry="12" />
+
+          <!-- Голени / Икры спереди -->
+          <path class="muscle-zone" data-muscle="calves" d="M102,396 C96,426 100,462 108,494 L126,494 C132,462 134,426 130,396 Z" />
+          <path class="muscle-zone" data-muscle="calves" d="M178,396 C184,426 180,462 172,494 L154,494 C148,462 146,426 150,396 Z" />
+
+          <!-- Стопы -->
+          <path class="body-silhouette" d="M106,496 L126,496 L130,518 L96,518 Z" />
+          <path class="body-silhouette" d="M174,496 L154,496 L150,518 L184,518 Z" />
+        </svg>
+
+        <!-- КАРТА ТЕЛА СЗАДИ -->
+        <svg id="svgBack" class="body-svg hidden" viewBox="0 0 280 540" xmlns="http://www.w3.org/2000/svg" aria-label="Анатомия сзади">
+          <!-- Затылок и шея -->
+          <ellipse class="body-silhouette" cx="140" cy="40" rx="22" ry="27" />
+          <path class="body-silhouette" d="M128,64 L152,64 L156,80 L124,80 Z" />
+
+          <!-- Задние дельты -->
+          <path class="muscle-zone" data-muscle="shoulders" d="M98,88 C78,92 70,108 72,128 L96,120 Z" />
+          <path class="muscle-zone" data-muscle="shoulders" d="M182,88 C202,92 210,108 208,128 L184,120 Z" />
+
+          <!-- Верх спины, Трапеции и Широчайшие -->
+          <path class="muscle-zone" data-muscle="back" d="M124,76 L156,76 L184,90 L182,178 L156,192 L140,164 L124,192 L98,178 L96,90 Z" />
+          <line x1="140" y1="78" x2="140" y2="188" stroke="#121620" stroke-width="2" pointer-events="none" />
+
+          <!-- Поясница (Разгибатели спины) -->
+          <path class="muscle-zone" data-muscle="lower_back" d="M122,188 L140,168 L158,188 L164,232 L116,232 Z" />
+
+          <!-- Трицепс -->
+          <path class="muscle-zone" data-muscle="triceps" d="M72,130 C66,152 66,174 72,186 L89,182 C93,166 94,146 95,124 Z" />
+          <path class="muscle-zone" data-muscle="triceps" d="M208,130 C214,152 214,174 208,186 L191,182 C187,166 186,146 185,124 Z" />
+
+          <!-- Предплечья сзади -->
+          <path class="muscle-zone" data-muscle="forearms" d="M70,188 C60,208 54,232 52,254 L66,256 C74,236 82,210 88,186 Z" />
+          <path class="muscle-zone" data-muscle="forearms" d="M210,188 C220,208 226,232 228,254 L214,256 C206,236 198,210 192,186 Z" />
+          <ellipse class="body-silhouette" cx="56" cy="268" rx="9" ry="14" />
+          <ellipse class="body-silhouette" cx="224" cy="268" rx="9" ry="14" />
+
+          <!-- Ягодичные мышцы -->
+          <path class="muscle-zone" data-muscle="glutes" d="M112,232 L139,234 L139,286 C116,292 98,278 100,254 Z" />
+          <path class="muscle-zone" data-muscle="glutes" d="M168,232 L141,234 L141,286 C164,292 182,278 180,254 Z" />
+
+          <!-- Бицепс бедра (Задняя поверхность бедра) -->
+          <path class="muscle-zone" data-muscle="hamstrings" d="M102,284 L137,288 L134,376 L104,374 C96,344 96,312 102,284 Z" />
+          <path class="muscle-zone" data-muscle="hamstrings" d="M178,284 L143,288 L146,376 L176,374 C184,344 184,312 178,284 Z" />
+
+          <!-- Подколенная зона -->
+          <rect class="body-silhouette" x="105" y="376" width="28" height="16" rx="5" />
+          <rect class="body-silhouette" x="147" y="376" width="28" height="16" rx="5" />
+
+          <!-- Икроножные мышцы -->
+          <path class="muscle-zone" data-muscle="calves" d="M104,394 C94,424 98,454 110,494 L126,494 C136,454 138,424 131,394 Z" />
+          <path class="muscle-zone" data-muscle="calves" d="M176,394 C186,424 182,454 170,494 L154,494 C144,454 142,424 149,394 Z" />
+
+          <!-- Пятки -->
+          <path class="body-silhouette" d="M108,496 L126,496 L128,518 L104,518 Z" />
+          <path class="body-silhouette" d="M172,496 L154,496 L152,518 L176,518 Z" />
+        </svg>
+      </div>
+
+      <!-- Быстрый переход по группам мышц -->
+      <div id="quickMuscles" class="quick-muscles"></div>
+    </aside>
+
+    <!-- Правая панель: Описание мышцы, фильтры инвентаря и видео-карточки -->
+    <section class="content-panel">
+      <div id="muscleHero" class="muscle-hero">
+        <div>
+          <div id="heroLatin" class="muscle-latin">Musculus pectoralis major</div>
+          <h1 id="heroTitle">Грудные мышцы</h1>
+          <p id="heroDesc" class="muscle-desc"></p>
+        </div>
+        <div class="muscle-stats">
+          <div class="stat-badge">
+            <div id="statCount" class="num">5</div>
+            <div class="lbl">Видов снарядов</div>
+          </div>
+          <div class="stat-badge">
+            <div id="statRecovery" class="num">48–72 ч</div>
+            <div class="lbl">Восстановление</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Панель выбора снаряда -->
+      <div id="equipmentBar" class="equipment-bar"></div>
+
+      <!-- Сетка упражнений с живым видеоплеером биомеханики -->
+      <div id="exercisesGrid" class="exercises-grid"></div>
+    </section>
+  </main>
+
+  <!-- Модальное окно инструкции бесплатного деплоя на GitHub Pages -->
+  <div id="deployModal" class="modal-backdrop">
+    <div class="modal-card">
+      <button id="closeDeployModal" class="modal-close" aria-label="Закрыть">✕</button>
+      <h2>🚀 Как опубликовать сайт на ваш бесплатный GitHub Pages за 1 минуту</h2>
+      <p class="deploy-step">
+        Весь проект полностью статический (чистый HTML/CSS/JS без платных серверов и баз данных) и уже содержит готовый файл авто-деплоя <code>.github/workflows/deploy.yml</code>.
+      </p>
+      <div class="deploy-step">
+        <strong>Способ 1 — Через браузер без командной строки (самый быстрый):</strong>
+        <br />1. Скачайте архив сайта <code>muscle-atlas-pro.zip</code> из файлового менеджера справа.
+        <br />2. Создайте бесплатный публичный репозиторий на <a href="https://github.com/new" target="_blank" rel="noopener" style="color:#38bdf8;">github.com/new</a> (например, <code>muscle-atlas</code>).
+        <br />3. Нажмите <strong>uploading an existing file</strong>, перетащите распакованные файлы и нажмите <strong>Commit changes</strong>.
+        <br />4. Зайдите в <strong>Settings → Pages → Source: GitHub Actions</strong> — через 30 секунд ваш сайт будет доступен по вечной бесплатной ссылке <code>https://ВАШ_ЛОГИН.github.io/muscle-atlas/</code>!
+      </div>
+      <div class="deploy-step">
+        <strong>Способ 2 — Через терминал Git:</strong>
+        <div class="code-block">git init
+git add .
+git commit -m "Launch MuscleAtlas Pro"
+git branch -M main
+git remote add origin https://github.com/ВАШ_ЛОГИН/muscle-atlas.git
+git push -u origin main</div>
+      </div>
+      <div class="deploy-step">
+        <strong>Альтернатива в 1 клик (Netlify Drop):</strong> откройте <a href="https://app.netlify.com/drop" target="_blank" rel="noopener" style="color:#38bdf8;">app.netlify.com/drop</a> и просто перетащите папку проекта мышкой в окно браузера — сайт получит HTTPS-домен за 5 секунд!
+      </div>
+    </div>
+  </div>
+
+  <script src="js/exercises.js"></script>
+  <script src="js/animator.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
