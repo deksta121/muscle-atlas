@@ -110,28 +110,42 @@
     });
   }
 
-  function bindAnatomyMapEvents() {
+  let lastHoveredMuscleId = null;
+
+function bindAnatomyMapEvents() {
     const hoverInd = document.getElementById('hoverIndicator');
     const zones = document.querySelectorAll('.muscle-zone');
+
+    function setHover(mouseMuscleId) {
+      // Игнорируем мгновенные перескоки между соседними зонами одной и той же мышцы (баг границ SVG)
+      if (mouseMuscleId === lastHoveredMuscleId) return;
+      lastHoveredMuscleId = mouseMuscleId;
+
+      const activeData = window.MUSCLES_DATA[state.selectedMuscle];
+      document.querySelectorAll('.muscle-zone').forEach(z => {
+        z.classList.toggle('hovered', z.dataset.muscle === mouseMuscleId);
+      });
+      if (mouseMuscleId && window.MUSCLES_DATA[mouseMuscleId]) {
+        hoverInd.textContent = 'Наведено: ' + window.MUSCLES_DATA[mouseMuscleId].name;
+      } else {
+        hoverInd.textContent = 'Выбрано: ' + (activeData ? activeData.name : '');
+      }
+    }
 
     zones.forEach(zone => {
       const mId = zone.dataset.muscle;
       const mData = window.MUSCLES_DATA[mId];
 
-      zone.addEventListener('mouseenter', () => {
-        document.querySelectorAll(`.muscle-zone[data-muscle="${mId}"]`).forEach(z => z.classList.add('hovered'));
-        if (mData) {
-          hoverInd.textContent = 'Наведено: ' + mData.name;
-        }
-      });
+      zone.addEventListener('mouseenter', () => setHover(mId));
 
       zone.addEventListener('mouseleave', () => {
-        document.querySelectorAll(`.muscle-zone[data-muscle="${mId}"]`).forEach(z => z.classList.remove('hovered'));
-        const activeData = window.MUSCLES_DATA[state.selectedMuscle];
-        hoverInd.textContent = 'Выбрано: ' + (activeData ? activeData.name : '');
+        // Не сбрасываем подсветку сразу, если мышь перешла в соседнюю зону той же мышцы
+        const related = window.MUSCLES_DATA[mId];
+        setHover(null);
       });
 
       zone.addEventListener('click', () => {
+        lastHoveredMuscleId = null; // сбросить кэш, чтобы активное состояние перерисовалось корректно
         selectMuscle(mId, true);
       });
     });

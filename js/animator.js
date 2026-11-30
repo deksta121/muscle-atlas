@@ -1,5 +1,6 @@
 // Встроенный биомеханический видеоплеер (Canvas 60 FPS, работает офлайн и без VPN)
-// Добавлено: орбитальный поворот фигуры — можно покрутить упражнение и рассмотреть со всех сторон.
+// Теперь с полноценной перспективной 3D-проекцией: фигура можно покрутить со всех сторон,
+// части тела меняют размер по глубине (foreshortening), есть объёмный торс и адаптивная тень.
 (function () {
   const players = new Map();
 
@@ -26,6 +27,23 @@
       return { t: 0.5 + 0.5 * Math.cos(Math.PI * u), phase: 'Негативная фаза (Вдох) ▼' };
     }
     return { t: 0.0, phase: 'Растяжение ●' };
+  }
+
+  // Глубина (Z) по умолчанию для каждой части тела. Отрицательное = ближе к камере (спереди),
+  // положительное = дальше (сзади). Это создаёт объём при повороте фигуры.
+  const DEFAULT_Z = {
+    head: -10,
+    shoulder: -8,
+    hip: -5,
+    knee: -3,
+    ankle: 0,
+    toe: 0,
+    elbow: -4,
+    wrist: -6
+  };
+
+  function zFor(key, pt) {
+    return pt.z !== undefined ? pt.z : (DEFAULT_Z[key] !== undefined ? DEFAULT_Z[key] : 0);
   }
 
   // Библиотека ключевых кадров биомеханики (координаты в пространстве 400x240, пол y=205)
@@ -548,11 +566,40 @@
     }
   };
 
-  function drawLimb(ctx, p1, p2, width, color, glow) {
+  /* ---------- 3D helpers ---------- */
+  const FL = 950;      // фокусное расстояние (чем больше — мягче перспектива)
+  const CAM_Z = 600;   // расстояние камеры от фигуры по оси Z
+  const CX = 200;      // центр сцены по X
+  const CY = 128;      // центр сцены по Y
+
+  // Вращаем точку (x, z) вокруг оси Y и проецируем на экран с перспективой.
+  // Возвращает {x, y, scale, zr} — scale используется для foreshortening (уменьшение линий с глубиной).
+  function project(x, y, z, yaw) {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const xr = x * c - z * s;      // поворот вокруг Y
+    const zr = x * s + z * c + CAM_Z; // глубина после поворота + смещение камеры
+    const scale = FL / (FL + zr);  // перспективное уменьшение с глубиной
+    return {
+      x: CX + xr * scale,
+      y: CY + y * scale,
+      scale: scale,
+      z: zr
+    };
+  }
+
+  /* ---------- drawing primitives ---------- */
+
+  function drawLimb3d(ctx, p1, p2, baseWidth, color, glow) {
+    if (!p1 || !p2) return;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = width;
+    // Foreshortening: линии сужаются, когда уходят вглубь (scale < 1) и раздуваются спереди (scale > 1)
+    const s1 = p1.scale || 1;
+    const s2 = p2.scale || 1;
+    const w = baseWidth * 0.85 * ((s1 + s2) / 2);
+    ctx.lineWidth = Math.max(w, 1.5);
     ctx.strokeStyle = color;
     if (glow) {
       ctx.shadowColor = '#ef4444';
@@ -565,8 +612,10 @@
     ctx.restore();
   }
 
-  function drawJoint(ctx, p, r, active) {
+  function drawJoint3d(ctx, p, baseR, active) {
+    if (!p) return;
     ctx.save();
+    const r = Math.max(baseR * (p.scale || 1), 1.5);
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fillStyle = active ? '#fb923c' : '#94a3b8';
@@ -574,14 +623,15 @@
     ctx.restore();
   }
 
-  function drawProps(ctx, propName, floorY) {
+  function drawProps(ctx, propName, floorY, yaw) {
     ctx.save();
-    // Сетка пола
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+    // Сетка пола — сужается и затихает при повороте «боком»
+    const s = Math.abs(Math.cos(yaw));
+    ctx.strokeStyle = 'rgba(148, 163, 184, ' + (0.18 * s) + ')';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(30, floorY);
-    ctx.lineTo(370, floorY);
+    ctx.moveTo(30 * s + 200 * (1 - s), floorY);
+    ctx.lineTo(370 * s + 200 * (1 - s), floorY);
     ctx.stroke();
 
     ctx.strokeStyle = '#475569';
@@ -589,10 +639,19 @@
     ctx.lineWidth = 4;
 
     if (propName === 'bench_flat') {
+      ctx.save();
+      ctx.translate(200, 0);
+      ctx.scale(s, 1);
+      ctx.translate(-200, 0);
       ctx.fillRect(115, 156, 150, 10);
       ctx.fillRect(135, 166, 8, 36);
       ctx.fillRect(240, 166, 8, 36);
+      ctx.restore();
     } else if (propName === 'bench_incline') {
+      ctx.save();
+      ctx.translate(200, 0);
+      ctx.scale(s, 1);
+      ctx.translate(-200, 0);
       ctx.beginPath();
       ctx.moveTo(126, 118);
       ctx.lineTo(222, 168);
@@ -602,10 +661,16 @@
       ctx.fillRect(216, 166, 50, 8);
       ctx.fillRect(150, 138, 7, 64);
       ctx.fillRect(245, 174, 7, 28);
+      ctx.restore();
     } else if (propName === 'bench_flat_front') {
+      ctx.save();
+      ctx.translate(200, 0);
+      ctx.scale(s, 1);
+      ctx.translate(-200, 0);
       ctx.fillRect(175, 158, 100, 9);
       ctx.fillRect(190, 167, 7, 35);
       ctx.fillRect(255, 167, 7, 35);
+      ctx.restore();
     } else if (propName === 'bench_low_back') {
       ctx.fillRect(95, 152, 68, 50);
     } else if (propName === 'pullup_bar') {
@@ -643,8 +708,9 @@
     ctx.restore();
   }
 
-  function drawEquipment(ctx, equip, pts, propName) {
+  function drawEquipment(ctx, equip, pts, propName, yaw) {
     ctx.save();
+    const s = Math.abs(Math.cos(yaw));
     if (propName === 'cable_high') {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
@@ -665,94 +731,117 @@
     }
 
     if (equip === 'dumbbell_hand') {
+      const sc = pts.wrist.scale || 1;
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(pts.wrist.x - 10, pts.wrist.y - 4, 20, 8);
+      ctx.fillRect(pts.wrist.x - 10 * sc, pts.wrist.y - 4 * sc, 20 * sc, 8 * sc);
       ctx.fillStyle = '#06b6d4';
-      ctx.fillRect(pts.wrist.x - 12, pts.wrist.y - 8, 5, 16);
-      ctx.fillRect(pts.wrist.x + 7, pts.wrist.y - 8, 5, 16);
+      ctx.fillRect(pts.wrist.x - 12 * sc, pts.wrist.y - 8 * sc, 5 * sc, 16 * sc);
+      ctx.fillRect(pts.wrist.x + 7 * sc, pts.wrist.y - 8 * sc, 5 * sc, 16 * sc);
     } else if (equip === 'barbell_side' || equip === 'barbell_plates') {
-      const r = equip === 'barbell_plates' ? 22 : 16;
+      const r = (equip === 'barbell_plates' ? 22 : 16) * ((pts.wrist.scale || 1));
       ctx.beginPath();
       ctx.arc(pts.wrist.x, pts.wrist.y, r, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * ((pts.wrist.scale || 1));
       ctx.strokeStyle = '#06b6d4';
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(pts.wrist.x, pts.wrist.y, 4, 0, Math.PI * 2);
+      ctx.arc(pts.wrist.x, pts.wrist.y, 4 * ((pts.wrist.scale || 1)), 0, Math.PI * 2);
       ctx.fillStyle = '#f8fafc';
       ctx.fill();
     } else if (equip === 'barbell_back') {
+      const sc = pts.shoulder.scale || 1;
       ctx.beginPath();
-      ctx.arc(pts.shoulder.x - 4, pts.shoulder.y - 2, 18, 0, Math.PI * 2);
+      ctx.arc(pts.shoulder.x - 4 * sc, pts.shoulder.y - 2 * sc, 18 * sc, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * sc;
       ctx.strokeStyle = '#06b6d4';
       ctx.stroke();
     } else if (equip === 'barbell_hip') {
+      const sc = pts.hip.scale || 1;
       ctx.beginPath();
-      ctx.arc(pts.hip.x, pts.hip.y - 6, 17, 0, Math.PI * 2);
+      ctx.arc(pts.hip.x, pts.hip.y - 6 * sc, 17 * sc, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4 * sc;
       ctx.strokeStyle = '#06b6d4';
       ctx.stroke();
     } else if (equip === 'kb_hand') {
+      const sc = pts.wrist.scale || 1;
       ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3 * sc;
       ctx.beginPath();
-      ctx.arc(pts.wrist.x, pts.wrist.y + 4, 6, Math.PI, 0);
+      ctx.arc(pts.wrist.x, pts.wrist.y + 4 * sc, 6 * sc, Math.PI, 0);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(pts.wrist.x, pts.wrist.y + 13, 10, 0, Math.PI * 2);
+      ctx.arc(pts.wrist.x, pts.wrist.y + 13 * sc, 10 * sc, 0, Math.PI * 2);
       ctx.fillStyle = '#f97316';
       ctx.fill();
     }
     ctx.restore();
   }
 
-  function renderFrontStanding(ctx, pose, t, highlight) {
-    drawProps(ctx, 'floor', pose.floorY);
+  function renderFrontStanding3d(ctx, pose, t, yaw) {
+    drawProps(ctx, 'floor', pose.floorY, yaw);
     const deg = lerp(pose.start.armAngle, pose.end.armAngle, t);
     const rad = (deg * Math.PI) / 180;
-    const cx = 200;
+    const armLen = 54;
+
+    const shL = project(CX - 22, 88, zFor('shoulder', {}), yaw);
+    const shR = project(CX + 22, 88, zFor('shoulder', {}), yaw);
+    const cxPt = project(CX, 62, zFor('head', {}), yaw);
+    const torsoTop = project(CX, 88, zFor('hip', {}), yaw);
+    const torsoBot = project(CX, 138, zFor('hip', {}), yaw);
+    const legLT = project(CX - 14, 138, zFor('hip', {}), yaw);
+    const legLB = project(CX - 18, 200, zFor('ankle', {}), yaw);
+    const legRT = project(CX + 14, 138, zFor('hip', {}), yaw);
+    const legRB = project(CX + 18, 200, zFor('ankle', {}), yaw);
+
     // Ноги
-    drawLimb(ctx, { x: cx - 14, y: 138 }, { x: cx - 18, y: 200 }, 11, '#475569', false);
-    drawLimb(ctx, { x: cx + 14, y: 138 }, { x: cx + 18, y: 200 }, 11, '#475569', false);
-    // Торс
-    drawLimb(ctx, { x: cx, y: 88 }, { x: cx, y: 138 }, 24, '#64748b', false);
+    drawLimb3d(ctx, legLT, legLB, 11, '#475569', false);
+    drawLimb3d(ctx, legRT, legRB, 11, '#475569', false);
+    // Торс (объёмный — два витка для видимой толщины)
+    drawLimb3d(ctx, torsoTop, torsoBot, 26, '#64748b', false);
     // Голова
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, 62, 13, 0, Math.PI * 2);
+    ctx.arc(cxPt.x, cxPt.y, 13 * (cxPt.scale || 1), 0, Math.PI * 2);
     ctx.fillStyle = '#cbd5e1';
     ctx.fill();
+    ctx.restore();
 
-    // Плечи (светятся красным)
-    const shL = { x: cx - 22, y: 88 };
-    const shR = { x: cx + 22, y: 88 };
-    const armLen = 54;
-    const wrL = { x: shL.x - Math.sin(rad) * armLen, y: shL.y + Math.cos(rad) * armLen };
-    const wrR = { x: shR.x + Math.sin(rad) * armLen, y: shR.y + Math.cos(rad) * armLen };
-
-    drawLimb(ctx, shL, wrL, 9, '#cbd5e1', false);
-    drawLimb(ctx, shR, wrR, 9, '#cbd5e1', false);
+    // Руки с гантелями
+    const wrL = project(
+      shL.x - Math.sin(rad) * armLen * 0.9,
+      shL.y + Math.cos(rad) * armLen * 0.9,
+      zFor('wrist', {}), yaw
+    );
+    const wrR = project(
+      shR.x + Math.sin(rad) * armLen * 0.9,
+      shR.y + Math.cos(rad) * armLen * 0.9,
+      zFor('wrist', {}), yaw
+    );
+    drawLimb3d(ctx, shL, wrL, 9, '#cbd5e1', false);
+    drawLimb3d(ctx, shR, wrR, 9, '#cbd5e1', false);
 
     // Подсветка дельт
     const glowAlpha = 0.55 + 0.45 * t;
-    ctx.save();
-    ctx.fillStyle = `rgba(239, 68, 68, ${glowAlpha})`;
-    ctx.shadowColor = '#ef4444';
-    ctx.shadowBlur = 16;
-    ctx.beginPath(); ctx.arc(shL.x, shL.y, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(shR.x, shR.y, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    [shL, shR].forEach(sh => {
+      ctx.save();
+      ctx.fillStyle = `rgba(239, 68, 68, ${glowAlpha})`;
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.arc(sh.x, sh.y, 10 * (sh.scale || 1), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
 
     // Гантели
     [wrL, wrR].forEach(w => {
       ctx.fillStyle = '#06b6d4';
-      ctx.fillRect(w.x - 9, w.y - 4, 18, 8);
+      const sc = w.scale || 1;
+      ctx.fillRect(w.x - 9 * sc, w.y - 4 * sc, 18 * sc, 8 * sc);
     });
   }
 
@@ -779,52 +868,65 @@
       phaseEl.textContent = lbl;
     }
 
-    // Плавное движение угла обзора (орбита вокруг фигуры)
+    // Угол орбиты (поворот фигуры вокруг вертикальной оси)
     player.yaw = lerp(player.yaw, player.targetYaw, 0.18);
-    const rad = (player.yaw * Math.PI) / 180;
-    const sx = Math.cos(rad); // горизонтальное сжатие имитирует поворот фигуры в 3D вокруг вертикальной оси
+    const yaw = (player.yaw * Math.PI) / 180;
 
     ctx.clearRect(0, 0, 400, 240);
 
-    // Тень на полу под фигурой — сужается и затихает при повороте «на край»
+    // Тень на полу — эллипс сужается и затихает в «боковом» ракурсе
     ctx.save();
-    const shadowW = 150 * Math.abs(sx);
-    const shadowA = 0.4 * Math.abs(sx);
+    const shadowW = 150 * Math.abs(Math.cos(yaw));
+    const shadowA = 0.4 * Math.abs(Math.cos(yaw));
     if (shadowA > 0.02) {
       ctx.fillStyle = `rgba(0, 0, 0, ${shadowA})`;
       ctx.beginPath();
-      ctx.ellipse(200, pose.floorY + 6, shadowW, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(CX, pose.floorY + 6, shadowW, 12, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
-    // Камера орбитирует вокруг центра сцены (200, 120):
-    // масштаб по X = cos(yaw) даёт эффект поворота фигуры в 3D —
-    // упражнение можно рассмотреть спереди, сзади и под любым углом.
-    ctx.save();
-    ctx.translate(200, 120);
-    ctx.scale(sx, 1);
-    ctx.translate(-200, -120);
-
     if (pose.mode === 'front_standing') {
-      renderFrontStanding(ctx, pose, t, targetHighlight);
+      renderFrontStanding3d(ctx, pose, t, yaw);
+      // Вектор целевого усилия (текст вне камеры — не искажается)
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '600 10px Inter, sans-serif';
+      ctx.fillText('● Красным светится целевая мышца   ◉ Тяните мышью, чтобы покрутить 3D', 12, 232);
       ctx.restore();
       return;
     }
 
-    drawProps(ctx, pose.prop, pose.floorY);
+    drawProps(ctx, pose.prop, pose.floorY, yaw);
 
     const keys = ['head', 'shoulder', 'hip', 'knee', 'ankle', 'elbow', 'wrist'];
     const pts = {};
     keys.forEach(k => {
-      pts[k] = lerpPt(pose.start[k], pose.end[k], t);
+      const s = pose.start[k];
+      const e = pose.end[k];
+      const ix = lerp(s.x, e.x, t);
+      const iy = lerp(s.y, e.y, t);
+      const iz = lerp(zFor(k, s), zFor(k, e), t);
+      pts[k] = project(ix, iy, iz, yaw);
     });
 
     if (pose.hasBackLeg) {
-      const k2 = lerpPt(pose.start.knee2, pose.end.knee2, t);
-      const a2 = lerpPt(pose.start.ankle2, pose.end.ankle2, t);
-      drawLimb(ctx, pts.hip, k2, 10, '#334155', false);
-      drawLimb(ctx, k2, a2, 9, '#334155', false);
+      const s2 = pose.start.knee2;
+      const e2 = pose.end.knee2;
+      const ix = lerp(s2.x, e2.x, t);
+      const iy = lerp(s2.y, e2.y, t);
+      const iz = lerp(zFor('knee', s2), zFor('knee', e2), t);
+      const k2 = project(ix, iy, iz, yaw);
+
+      const a2s = pose.start.ankle2;
+      const a2e = pose.end.ankle2;
+      const iax = lerp(a2s.x, a2e.x, t);
+      const iay = lerp(a2s.y, a2e.y, t);
+      const iaz = lerp(zFor('ankle', a2s), zFor('ankle', a2e), t);
+      const a2 = project(iax, iay, iaz, yaw);
+
+      drawLimb3d(ctx, pts.hip, k2, 10, '#334155', false);
+      drawLimb3d(ctx, k2, a2, 9, '#334155', false);
     }
 
     // Определение активных мышц для красного свечения
@@ -834,12 +936,14 @@
     const glowUpperArm = ['biceps', 'triceps', 'shoulders'].includes(targetHighlight);
     const glowForearm = targetHighlight === 'forearms';
 
-    // Бедро и голень
-    drawLimb(ctx, pts.hip, pts.knee, 13, glowThigh ? '#ef4444' : '#64748b', glowThigh);
-    drawLimb(ctx, pts.knee, pts.ankle, 10, glowCalf ? '#ef4444' : '#94a3b8', glowCalf);
+    // Бедро и голень (рисуем ноги первыми — они сзади относительно торса при повороте)
+    drawLimb3d(ctx, pts.hip, pts.knee, 13, glowThigh ? '#ef4444' : '#64748b', glowThigh);
+    drawLimb3d(ctx, pts.knee, pts.ankle, 10, glowCalf ? '#ef4444' : '#94a3b8', glowCalf);
     if (pose.start.toe) {
-      const toe = lerpPt(pose.start.toe, pose.end.toe, t);
-      drawLimb(ctx, pts.ankle, toe, 8, '#cbd5e1', false);
+      const toe = project(lerp(pose.start.toe.x, pose.end.toe.x, t),
+                          lerp(pose.start.toe.y, pose.end.toe.y, t),
+                          zFor('toe', {}), yaw);
+      drawLimb3d(ctx, pts.ankle, toe, 8, '#cbd5e1', false);
     }
 
     // Ягодичный акцент
@@ -848,54 +952,59 @@
       ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
       ctx.shadowColor = '#ef4444';
       ctx.shadowBlur = 15;
+      const g = project(pts.hip.x - 3, pts.hip.y + 2, zFor('hip', {}), yaw);
       ctx.beginPath();
-      ctx.arc(pts.hip.x - 3, pts.hip.y + 2, 11, 0, Math.PI * 2);
+      ctx.arc(g.x, g.y, 11 * (g.scale || 1), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Торс
-    drawLimb(ctx, pts.shoulder, pts.hip, 16, glowTorso ? '#ef4444' : '#64748b', glowTorso);
+    // Торс (объём —рисуем два смещённых контура для эффекта толщины)
+    const torsoColor = glowTorso ? '#ef4444' : '#64748b';
+    drawLimb3d(ctx, pts.shoulder, pts.hip, 18, torsoColor, glowTorso);
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    drawLimb3d(ctx, pts.shoulder, pts.hip, 14, '#475569', false);
+    ctx.restore();
 
     // Голова
     ctx.save();
     ctx.beginPath();
-    ctx.arc(pts.head.x, pts.head.y, 12, 0, Math.PI * 2);
+    ctx.arc(pts.head.x, pts.head.y, 12 * (pts.head.scale || 1), 0, Math.PI * 2);
     ctx.fillStyle = '#e2e8f0';
     ctx.fill();
     ctx.restore();
 
     // Плечо и предплечье
-    drawLimb(ctx, pts.shoulder, pts.elbow, 10, glowUpperArm ? '#ef4444' : '#cbd5e1', glowUpperArm);
-    drawLimb(ctx, pts.elbow, pts.wrist, 8.5, glowForearm ? '#ef4444' : '#e2e8f0', glowForearm);
+    drawLimb3d(ctx, pts.shoulder, pts.elbow, 10, glowUpperArm ? '#ef4444' : '#cbd5e1', glowUpperArm);
+    drawLimb3d(ctx, pts.elbow, pts.wrist, 8.5, glowForearm ? '#ef4444' : '#e2e8f0', glowForearm);
 
     if (targetHighlight === 'shoulders') {
       ctx.save();
       ctx.fillStyle = '#ef4444';
       ctx.shadowColor = '#ef4444';
       ctx.shadowBlur = 14;
+      const sh = project(pts.shoulder.x, pts.shoulder.y, zFor('shoulder', {}), yaw);
       ctx.beginPath();
-      ctx.arc(pts.shoulder.x, pts.shoulder.y, 9, 0, Math.PI * 2);
+      ctx.arc(sh.x, sh.y, 9 * (sh.scale || 1), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
     // Суставы
-    drawJoint(ctx, pts.shoulder, 4, glowUpperArm || glowTorso);
-    drawJoint(ctx, pts.elbow, 3.5, glowUpperArm || glowForearm);
-    drawJoint(ctx, pts.hip, 4.5, glowThigh || glowTorso);
-    drawJoint(ctx, pts.knee, 4, glowThigh || glowCalf);
+    drawJoint3d(ctx, pts.shoulder, 4, glowUpperArm || glowTorso);
+    drawJoint3d(ctx, pts.elbow, 3.5, glowUpperArm || glowForearm);
+    drawJoint3d(ctx, pts.hip, 4.5, glowThigh || glowTorso);
+    drawJoint3d(ctx, pts.knee, 4, glowThigh || glowCalf);
 
     // Снаряд
-    drawEquipment(ctx, pose.equip, pts, pose.prop);
+    drawEquipment(ctx, pose.equip, pts, pose.prop, yaw);
 
-    ctx.restore(); // закрыть камеру орбиты
-
-    // Вектор целевого усилия (текст вне камеры — не искажается поворотом)
+    // Подпись (вне 3D-камеры)
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.font = '600 10px Inter, sans-serif';
-    ctx.fillText('● Красным светится целевая мышца', 12, 232);
+    ctx.fillText('● Красным светится целевая мышца   ◉ Тяните мышью, чтобы покрутить 3D', 12, 232);
     ctx.restore();
   }
 
@@ -951,8 +1060,6 @@
         requestAnimationFrame(tick);
       }
 
-      // Оверлеи над канвасом имеют pointer-events: none, поэтому события мыши доходят до канваса.
-      // Тянуть мышью по рисунку — orbit-вращение этой фигуры.
       canvas.style.cursor = 'grab';
       canvas.style.touchAction = 'none';
       const onPointerDown = e => {
